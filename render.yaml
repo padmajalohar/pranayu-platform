@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: pranayu-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install && npm run build:prod
+    startCommand: npm run start:prod
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        value: file:./dev.db
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SIMULATION_ENABLED
+        value: "true"
+      - key: SIMULATION_INTERVAL_MS
+        value: "3000"
+      - key: FRONTEND_URL
+        sync: false

@@ -1,0 +1,326 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               String         @id @default(cuid())
+  email            String         @unique
+  passwordHash     String
+  fullName         String
+  role             String         @default("DOCTOR") // ADMIN, DOCTOR, NURSE, PATIENT
+  avatarUrl        String?
+  phone            String?
+  department       String?
+  specialization   String?
+  availability     String         @default("AVAILABLE") // AVAILABLE, BUSY, ON_CALL, OFF_DUTY
+  doctorCode       String?        @unique
+  linkedPatientId  String?
+  isActive         Boolean        @default(true)
+  isSynthetic      Boolean        @default(true)
+  lastLoginAt      DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  assignedPatients Patient[]      @relation("DoctorPatients")
+  doctorNotes      DoctorNote[]
+  prescriptions    Prescription[]
+  consultations    Consultation[]
+  assignedAlerts   Alert[]        @relation("DoctorAlerts")
+  auditLogs        AuditLog[]
+}
+
+model Department {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  code        String   @unique
+  floor       String
+  headDoctor  String?
+  bedCapacity Int      @default(20)
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Patient {
+  id                       String         @id @default(cuid())
+  patientCode              String         @unique
+  fullName                 String
+  age                      Int
+  gender                   String
+  dateOfBirth              String
+  bloodGroup               String
+  phone                    String
+  email                    String
+  address                  String
+  emergencyContactName     String
+  emergencyContactRelation String
+  emergencyContactPhone    String
+  avatarUrl                String?
+
+  // Medical details (JSON encoded arrays/strings for SQLite portability)
+  medicalHistory           String         @default("")
+  existingConditions       String         @default("[]")
+  allergies                String         @default("[]")
+  currentMedications       String         @default("[]")
+  previousSurgeries        String         @default("[]")
+  familyMedicalHistory     String         @default("")
+  knownRiskFactors         String         @default("[]")
+
+  department               String
+  wardBed                  String         @default("Ward A - Bed 01")
+  admissionDate            DateTime       @default(now())
+  status                   String         @default("MONITORING") // NORMAL, MONITORING, WARNING, CRITICAL, DISCHARGED
+  riskCategory             String         @default("GREEN") // GREEN, YELLOW, ORANGE, RED
+  riskScore                Float          @default(12)
+  healthScore              Float          @default(88)
+  healthTrend              String         @default("STABLE") // IMPROVING, STABLE, DECLINING, CRITICAL
+
+  // Personalized physiological baselines
+  baselineHr               Float          @default(74)
+  baselineSpo2             Float          @default(98)
+  baselineTemp             Float          @default(36.8)
+  baselineSysBp            Int            @default(120)
+  baselineDiaBp            Int            @default(78)
+  baselineRespRate         Int            @default(16)
+
+  // Real-time snapshot (updated by IoT simulator)
+  currentHr                Float          @default(74)
+  currentSpo2              Float          @default(98)
+  currentTemp              Float          @default(36.8)
+  currentSysBp             Int            @default(120)
+  currentDiaBp             Int            @default(78)
+  currentRespRate          Int            @default(16)
+  ecgStatus                String         @default("Normal Sinus Rhythm")
+  movementActivity         String         @default("RESTING")
+  fallDetected             Boolean        @default(false)
+  lastSensorUpdate         DateTime       @default(now())
+  deviceConnectivity       String         @default("ONLINE") // ONLINE, OFFLINE, DEGRADED
+
+  // Simulation profile hint
+  simulationProfile        String         @default("NORMAL") // NORMAL, MILD_ABNORMAL, HIGH_RISK, CRITICAL, RECOVERING, FALL_PRONE
+
+  assignedDoctorId         String?
+  assignedDoctor           User?          @relation("DoctorPatients", fields: [assignedDoctorId], references: [id], onDelete: SetNull)
+
+  device                   IoTDevice?
+  vitalReadings            VitalReading[]
+  alerts                   Alert[]
+  aiAnalyses               AIAnalysis[]
+  doctorNotes              DoctorNote[]
+  prescriptions            Prescription[]
+  consultations            Consultation[]
+  reports                  MedicalReport[]
+  deviceEvents             DeviceEvent[]
+
+  isSynthetic              Boolean        @default(true)
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
+
+  @@index([status])
+  @@index([riskCategory])
+  @@index([department])
+  @@index([assignedDoctorId])
+}
+
+model IoTDevice {
+  id                 String        @id @default(cuid())
+  deviceCode         String        @unique
+  patientId          String        @unique
+  patient            Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  firmwareVersion    String        @default("ESP32-PRN-v2.4.1")
+  status             String        @default("ONLINE") // ONLINE, OFFLINE, SIMULATED_DISCONNECT
+  isMonitoringActive Boolean       @default(true)
+  signalStrength     Int           @default(-52)
+  batteryLevel       Int           @default(88)
+  networkType        String        @default("WiFi-Hospital-5G")
+  transmissionStatus String        @default("STREAMING") // STREAMING, PAUSED, ERROR, OFFLINE
+  sensorsJson        String        @default("{}")
+  lastHeartbeat      DateTime      @default(now())
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  events             DeviceEvent[]
+}
+
+model VitalReading {
+  id               String   @id @default(cuid())
+  patientId        String
+  patient          Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  deviceCode       String?
+  heartRate        Float
+  spo2             Float
+  temperature      Float
+  systolicBp       Int
+  diastolicBp      Int
+  respiratoryRate  Int
+  ecgStatus        String   @default("Normal Sinus Rhythm")
+  ecgWaveform      String   @default("[]")
+  movementActivity String   @default("RESTING")
+  fallDetected     Boolean  @default(false)
+  isSimulated      Boolean  @default(true)
+  recordedAt       DateTime @default(now())
+
+  @@index([patientId, recordedAt])
+  @@index([recordedAt])
+}
+
+model AIAnalysis {
+  id                    String    @id @default(cuid())
+  patientId             String
+  patient               Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  analyzedAt            DateTime  @default(now())
+  detectedAbnormalities String    @default("[]") // JSON array
+  primaryAbnormality    String    @default("None")
+  currentMeasurements   String    @default("{}")
+  referenceThresholds   String    @default("{}")
+  historicalBaseline    String    @default("{}")
+  riskCategory          String    @default("GREEN")
+  riskScore             Float     @default(10)
+  explanation           String
+  recommendedAction     String
+  trendSummary          String    @default("Vitals within expected range.")
+  acknowledged          Boolean   @default(false)
+  acknowledgedBy        String?
+  acknowledgedAt        DateTime?
+  isSimulated           Boolean   @default(true)
+
+  @@index([patientId, analyzedAt])
+  @@index([riskCategory])
+}
+
+model Alert {
+  id               String    @id @default(cuid())
+  patientId        String
+  patient          Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  assignedDoctorId String?
+  assignedDoctor   User?     @relation("DoctorAlerts", fields: [assignedDoctorId], references: [id], onDelete: SetNull)
+  alertType        String    // CRITICAL_HEART_RATE, LOW_SPO2, HIGH_TEMPERATURE, ABNORMAL_BP, ABNORMAL_RESPIRATORY, FALL_DETECTED, SENSOR_DISCONNECTED, MULTIPLE_ABNORMALITIES
+  severity         String    // LOW, MEDIUM, HIGH, CRITICAL
+  status           String    @default("ACTIVE") // ACTIVE, ACKNOWLEDGED, ESCALATED, RESOLVED
+  title            String
+  explanation      String
+  triggerValue     String?
+  thresholdValue   String?
+  riskScore        Float     @default(50)
+  acknowledgedBy   String?
+  acknowledgedAt   DateTime?
+  resolvedBy       String?
+  resolvedAt       DateTime?
+  escalatedAt      DateTime?
+  resolutionNotes  String?
+  isSimulated      Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+
+  @@index([patientId, createdAt])
+  @@index([status, severity])
+  @@index([createdAt])
+}
+
+model DoctorNote {
+  id        String   @id @default(cuid())
+  patientId String
+  patient   Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  category  String   @default("CLINICAL") // CLINICAL, OBSERVATION, FOLLOW_UP, EMERGENCY, DISCHARGE
+  title     String
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([patientId, createdAt])
+}
+
+model Prescription {
+  id             String   @id @default(cuid())
+  patientId      String
+  patient        Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId       String
+  doctor         User     @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  medicationName String
+  dosage         String
+  frequency      String
+  route          String   @default("Oral")
+  duration       String
+  instructions   String   @default("")
+  status         String   @default("ACTIVE") // ACTIVE, COMPLETED, DISCONTINUED
+  costInr        Float    @default(250)
+  prescribedAt   DateTime @default(now())
+
+  @@index([patientId, prescribedAt])
+}
+
+model Consultation {
+  id               String   @id @default(cuid())
+  patientId        String
+  patient          Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId         String
+  doctor           User     @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  consultationType String   @default("TELEHEALTH") // TELEHEALTH, IN_PERSON, EMERGENCY_REVIEW, FOLLOW_UP
+  chiefComplaint   String
+  diagnosis        String
+  summary          String
+  recommendations  String
+  feeInr           Float    @default(800)
+  durationMins     Int      @default(20)
+  consultationDate DateTime @default(now())
+
+  @@index([patientId, consultationDate])
+}
+
+model MedicalReport {
+  id            String   @id @default(cuid())
+  patientId     String
+  patient       Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  generatedBy   String
+  reportType    String   // PATIENT_HEALTH_SUMMARY, DAILY_VITALS, WEEKLY_TRENDS, MONTHLY_REPORT, AI_ANALYSIS, EMERGENCY_INCIDENT, DOCTOR_CONSULTATION
+  title         String
+  periodStart   DateTime
+  periodEnd     DateTime
+  summaryJson   String   @default("{}")
+  isSimulated   Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  @@index([patientId, createdAt])
+}
+
+model DeviceEvent {
+  id        String    @id @default(cuid())
+  deviceId  String
+  device    IoTDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  patientId String
+  patient   Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  eventType String    // CONNECTED, DISCONNECTED, RECONNECTED, MONITORING_STARTED, MONITORING_STOPPED, FALL_TRIGGERED, ANOMALY_INJECTED, LOW_BATTERY
+  details   String
+  createdAt DateTime  @default(now())
+
+  @@index([patientId, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userEmail  String   @default("system@pranayu.demo")
+  userRole   String   @default("SYSTEM")
+  action     String
+  entityType String
+  entityId   String?
+  details    String
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entityType])
+}
+
+model SystemSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
