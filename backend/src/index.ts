@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import path from 'path';
+import fs from 'fs';
 import express from 'express';
 import http from 'http';
 import cors from 'cors';
@@ -60,6 +62,16 @@ app.use(
 );
 app.use(express.json({ limit: '4mb' }));
 app.use(morgan('dev'));
+
+// Downloadable Complete Master Guide PDF
+app.get('/api/docs/master-guide.pdf', (_req, res) => {
+  const pdfPath = path.resolve(__dirname, '../../docs/PRANAYU_Complete_Master_Guide_InDepth.pdf');
+  if (!fs.existsSync(pdfPath)) {
+    res.status(404).json({ error: 'Master guide PDF not found.' });
+    return;
+  }
+  res.download(pdfPath, 'PRANAYU_Complete_Master_Guide_InDepth.pdf');
+});
 
 // Public health probe
 app.get('/api/health', async (_req, res) => {
