@@ -263,6 +263,18 @@ export async function evaluatePatientVitals(
       points: 11,
     });
     riskScore += 11;
+  } else if (vitals.temperature < thresholds.tempNormalMin) {
+    findings.push({
+      parameter: 'Body Temperature (Hypothermia)',
+      alertType: 'HIGH_TEMPERATURE',
+      severity: vitals.temperature <= 35.3 ? 'HIGH' : 'MEDIUM',
+      currentValue: `${vitals.temperature.toFixed(1)} °C`,
+      thresholdValue: `>= ${thresholds.tempNormalMin} °C`,
+      baselineValue: `${baseline.temperature.toFixed(1)} °C`,
+      deviationNote: `${tempDelta.toFixed(1)} °C vs baseline (mild post-trauma hypothermia)`,
+      points: vitals.temperature <= 35.3 ? 18 : 12,
+    });
+    riskScore += vitals.temperature <= 35.3 ? 18 : 12;
   }
 
   // 4. Blood Pressure check

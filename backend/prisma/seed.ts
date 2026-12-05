@@ -329,13 +329,394 @@ const PATIENTS: SeedPatientDef[] = [
     baseHr: 71, baseSpo2: 97, baseTemp: 36.7, baseSys: 126, baseDia: 78, baseResp: 16,
     curHr: 73, curSpo2: 97.4, curTemp: 36.7, curSys: 128, curDia: 78, curResp: 16, ecgStatus: 'Normal Sinus Rhythm', movement: 'WALKING', daysAdmitted: 4,
   },
+  {
+    code: 'PRN-2026-0023', fullName: 'Om Karpekar', age: 26, gender: 'Male', dob: '2000-03-18', bloodGroup: 'O+',
+    phone: '+91-98234-77523', email: 'om.karpekar@synthetic.pranayu.demo', address: '21 FC Road, Shivajinagar, Pune, Maharashtra',
+    ecName: 'Rajesh Karpekar', ecRelation: 'Father', ecPhone: '+91-98234-77524',
+    department: 'Critical Care / ICU', wardBed: 'ICU Trauma Bay 01', doctorIdx: 1,
+    status: 'WARNING', riskCategory: 'ORANGE', riskScore: 64, healthScore: 42, healthTrend: 'DECLINING', simProfile: 'ACCIDENT_TRAUMA',
+    conditions: ['Road Traffic Accident (Polytrauma)', 'Blunt Chest Contusion', 'Fluctuating SpO2', 'Post-Trauma Hypothermia (35–36 °C)'],
+    allergies: ['None Known'],
+    meds: ['IV Ringer Lactate', 'Supplemental O2 PRN', 'Paracetamol 1g IV', 'Cefuroxime 750mg IV'],
+    surgeries: ['Emergency Wound Debridement & Limb Stabilization (2026)'],
+    familyHistory: 'No chronic hereditary conditions',
+    riskFactors: ['Acute road traffic accident trauma', 'Hemodynamic BP fluctuation', 'Varying oxygen saturation', 'Mild hypothermia'],
+    medHistory: 'Admitted to ICU Trauma Bay following a road traffic accident. Continuous ESP32 telemetry tracking varying oxygen saturation (88%–96%), blood pressure swinging between 100–140 systolic and 75–110 diastolic, and low body temperature (35.0–36.0 °C).',
+    baseHr: 84, baseSpo2: 96, baseTemp: 35.6, baseSys: 120, baseDia: 86, baseResp: 18,
+    curHr: 108, curSpo2: 91.4, curTemp: 35.4, curSys: 132, curDia: 96, curResp: 22, ecgStatus: 'Mild Sinus Tachycardia', movement: 'IMMOBILE', daysAdmitted: 2,
+  },
 ];
+
+async function seedSinglePatient(
+  p: SeedPatientDef,
+  i: number,
+  doctors: Array<{ id: string; fullName: string }>,
+  now: number
+) {
+  const assignedDoc = doctors[p.doctorIdx % doctors.length];
+  const deviceCode = `ESP32-PRN-${String(i + 1).padStart(3, '0')}`;
+  const admissionDate = new Date(now - p.daysAdmitted * 24 * 60 * 60 * 1000);
+
+  const patient = await prisma.patient.create({
+    data: {
+      patientCode: p.code,
+      fullName: p.fullName,
+      age: p.age,
+      gender: p.gender,
+      dateOfBirth: p.dob,
+      bloodGroup: p.bloodGroup,
+      phone: p.phone,
+      email: p.email,
+      address: p.address,
+      emergencyContactName: p.ecName,
+      emergencyContactRelation: p.ecRelation,
+      emergencyContactPhone: p.ecPhone,
+      medicalHistory: p.medHistory,
+      existingConditions: JSON.stringify(p.conditions),
+      allergies: JSON.stringify(p.allergies),
+      currentMedications: JSON.stringify(p.meds),
+      previousSurgeries: JSON.stringify(p.surgeries),
+      familyMedicalHistory: p.familyHistory,
+      knownRiskFactors: JSON.stringify(p.riskFactors),
+      department: p.department,
+      wardBed: p.wardBed,
+      admissionDate,
+      status: p.status,
+      riskCategory: p.riskCategory,
+      riskScore: p.riskScore,
+      healthScore: p.healthScore,
+      healthTrend: p.healthTrend,
+      baselineHr: p.baseHr,
+      baselineSpo2: p.baseSpo2,
+      baselineTemp: p.baseTemp,
+      baselineSysBp: p.baseSys,
+      baselineDiaBp: p.baseDia,
+      baselineRespRate: p.baseResp,
+      currentHr: p.curHr,
+      currentSpo2: p.curSpo2,
+      currentTemp: p.curTemp,
+      currentSysBp: p.curSys,
+      currentDiaBp: p.curDia,
+      currentRespRate: p.curResp,
+      ecgStatus: p.ecgStatus,
+      movementActivity: p.movement,
+      fallDetected: Boolean(p.fallDetected),
+      lastSensorUpdate: p.offlineDevice ? new Date(now - 45 * 60 * 1000) : new Date(now - 5000),
+      deviceConnectivity: p.offlineDevice ? 'OFFLINE' : 'ONLINE',
+      simulationProfile: p.simProfile,
+      assignedDoctorId: assignedDoc.id,
+      isSynthetic: true,
+      device: {
+        create: {
+          deviceCode,
+          firmwareVersion: 'ESP32-PRN-v2.4.1',
+          status: p.offlineDevice ? 'OFFLINE' : 'ONLINE',
+          isMonitoringActive: p.status !== 'DISCHARGED',
+          signalStrength: p.offlineDevice ? -99 : -44 - (i % 24),
+          batteryLevel: p.offlineDevice ? 14 : 62 + ((i * 7) % 36),
+          networkType: i % 3 === 0 ? 'MQTT-Bridge' : 'WiFi-Hospital-5G',
+          transmissionStatus: p.offlineDevice ? 'OFFLINE' : p.status === 'DISCHARGED' ? 'PAUSED' : 'STREAMING',
+          sensorsJson: JSON.stringify({
+            MAX30102: { label: 'Heart Rate & SpO2', status: p.offlineDevice ? 'OFFLINE' : 'ACTIVE' },
+            MAX30205: { label: 'Body Temperature', status: p.offlineDevice ? 'OFFLINE' : 'ACTIVE' },
+            AD8232: { label: 'Single-Lead ECG', status: p.offlineDevice ? 'OFFLINE' : 'ACTIVE' },
+            MPU6050: { label: 'Motion & Fall Detection', status: p.offlineDevice ? 'OFFLINE' : 'ACTIVE' },
+            RESP_MODULE: { label: 'Respiratory Rate', status: p.offlineDevice ? 'OFFLINE' : 'ACTIVE' },
+            NIBP_CUFF: { label: 'Blood Pressure', status: p.offlineDevice ? 'OFFLINE' : 'ACTIVE' },
+          }),
+          lastHeartbeat: p.offlineDevice ? new Date(now - 45 * 60 * 1000) : new Date(now - 4000),
+        },
+      },
+    },
+    include: { device: true },
+  });
+
+  // Generate 7 days of historical readings (42 readings = every 4 hours for 7 days)
+  const readingsBatch = [];
+  for (let h = 42; h >= 0; h--) {
+    const progress = (42 - h) / 42; // 0 (7 days ago) -> 1 (now)
+    const ts = new Date(now - h * 4 * 60 * 60 * 1000);
+    const jitter = (scale: number) => (Math.random() - 0.5) * scale;
+    let hr = Number((p.baseHr + (p.curHr - p.baseHr) * progress + jitter(7)).toFixed(1));
+    let spo2 = Number(Math.min(100, Math.max(82, p.baseSpo2 + (p.curSpo2 - p.baseSpo2) * progress + jitter(1.4))).toFixed(1));
+    let temp = Number((p.baseTemp + (p.curTemp - p.baseTemp) * progress + jitter(0.35)).toFixed(1));
+    let sysBp = Math.round(p.baseSys + (p.curSys - p.baseSys) * progress + jitter(8));
+    let diaBp = Math.round(p.baseDia + (p.curDia - p.baseDia) * progress + jitter(5));
+    let resp = Math.round(p.baseResp + (p.curResp - p.baseResp) * progress + jitter(2));
+
+    if (p.simProfile === 'ACCIDENT_TRAUMA') {
+      const wave = Math.sin(h * 0.65);
+      const wave2 = Math.cos(h * 0.45);
+      hr = Number((106 + wave * 12 + jitter(4)).toFixed(1));
+      spo2 = Number(Math.min(96.5, Math.max(88.0, 92.2 + wave * 3.8 + jitter(1.2))).toFixed(1));
+      temp = Number(Math.min(36.0, Math.max(35.0, 35.5 + wave2 * 0.4 + jitter(0.15))).toFixed(1));
+      sysBp = Math.round(Math.min(140, Math.max(100, 120 + wave * 18 + jitter(4))));
+      diaBp = Math.round(Math.min(Math.min(110, sysBp - 15), Math.max(75, 92 + wave * 15 + jitter(4))));
+      resp = Math.round(22 + wave * 3);
+    }
+
+    readingsBatch.push({
+      patientId: patient.id,
+      deviceCode,
+      heartRate: hr,
+      spo2,
+      temperature: temp,
+      systolicBp: sysBp,
+      diastolicBp: diaBp,
+      respiratoryRate: resp,
+      ecgStatus: h === 0 ? p.ecgStatus : 'Normal Sinus Rhythm',
+      ecgWaveform: h <= 2 ? JSON.stringify(generateEcgWaveform(hr, p.ecgStatus)) : '[]',
+      movementActivity: h === 0 ? p.movement : 'RESTING',
+      fallDetected: h === 0 ? Boolean(p.fallDetected) : false,
+      isSimulated: true,
+      recordedAt: ts,
+    });
+  }
+  await prisma.vitalReading.createMany({ data: readingsBatch });
+
+  // Initial AI Analysis
+  await prisma.aIAnalysis.create({
+    data: {
+      patientId: patient.id,
+      analyzedAt: new Date(now - 5 * 60 * 1000),
+      detectedAbnormalities: JSON.stringify(
+        p.riskCategory === 'GREEN'
+          ? []
+          : [
+              {
+                parameter: p.fallDetected
+                  ? 'MPU6050 Fall Detection'
+                  : p.simProfile === 'ACCIDENT_TRAUMA'
+                  ? 'Post-Accident SpO2 & Hypothermia (35–36 °C)'
+                  : p.curSpo2 < 92
+                  ? 'SpO2 Oxygen Saturation'
+                  : p.curHr > 105
+                  ? 'Heart Rate'
+                  : 'Blood Pressure',
+                alertType: p.fallDetected ? 'FALL_DETECTED' : p.curSpo2 < 92 ? 'LOW_SPO2' : p.curHr > 105 ? 'CRITICAL_HEART_RATE' : 'ABNORMAL_BP',
+                severity: p.riskCategory === 'RED' ? 'CRITICAL' : p.riskCategory === 'ORANGE' ? 'HIGH' : 'MEDIUM',
+                currentValue: p.fallDetected
+                  ? 'Fall Impact Detected'
+                  : p.simProfile === 'ACCIDENT_TRAUMA'
+                  ? `SpO2 ${p.curSpo2}% · Temp ${p.curTemp}°C · BP ${p.curSys}/${p.curDia}`
+                  : p.curSpo2 < 92
+                  ? `${p.curSpo2}%`
+                  : p.curHr > 105
+                  ? `${p.curHr} bpm`
+                  : `${p.curSys}/${p.curDia} mmHg`,
+                thresholdValue: p.curSpo2 < 92 ? '>= 92%' : p.curHr > 105 ? '60–100 bpm' : '<= 130/85 mmHg',
+                baselineValue: `HR ${p.baseHr}, SpO2 ${p.baseSpo2}%, Temp ${p.baseTemp}°C`,
+                deviationNote: 'Detected by PRANAYU rule-based baseline comparator',
+                points: p.riskScore,
+              },
+            ]
+      ),
+      primaryAbnormality:
+        p.riskCategory === 'GREEN'
+          ? 'None — Vitals Within Reference Range'
+          : p.simProfile === 'ACCIDENT_TRAUMA'
+          ? 'Accident Trauma: Varying SpO2, Labile BP (100–140 / 75–110) & Hypothermia (35–36 °C)'
+          : p.fallDetected
+          ? 'MPU6050 Fall Event + Orthostatic Drop'
+          : p.riskCategory === 'RED'
+          ? `Multiple Abnormalities (HR ${p.curHr} bpm, SpO2 ${p.curSpo2}%)`
+          : `Elevated Telemetry Variance (Score ${p.riskScore})`,
+      currentMeasurements: JSON.stringify({
+        heartRate: p.curHr,
+        spo2: p.curSpo2,
+        temperature: p.curTemp,
+        systolicBp: p.curSys,
+        diastolicBp: p.curDia,
+        respiratoryRate: p.curResp,
+        fallDetected: Boolean(p.fallDetected),
+      }),
+      referenceThresholds: JSON.stringify(DEFAULT_THRESHOLDS),
+      historicalBaseline: JSON.stringify({
+        heartRate: p.baseHr,
+        spo2: p.baseSpo2,
+        temperature: p.baseTemp,
+        systolicBp: p.baseSys,
+        diastolicBp: p.baseDia,
+        respiratoryRate: p.baseResp,
+      }),
+      riskCategory: p.riskCategory,
+      riskScore: p.riskScore,
+      explanation:
+        p.riskCategory === 'GREEN'
+          ? `Synthetic parameters align closely with personalized baseline (HR ${p.curHr} bpm, SpO2 ${p.curSpo2}%, Temp ${p.curTemp}°C).`
+          : `Rule-based engine flagged deviations from clinical thresholds and personalized baseline: HR ${p.curHr} vs ${p.baseHr} bpm, SpO2 ${p.curSpo2}% vs ${p.baseSpo2}%, Temp ${p.curTemp}°C, BP ${p.curSys}/${p.curDia} mmHg.`,
+      recommendedAction:
+        p.riskCategory === 'RED'
+          ? 'Immediate clinician bedside/telehealth review recommended. Verify sensor placement (Simulated advisory).'
+          : p.riskCategory === 'ORANGE'
+          ? 'Schedule doctor review within 15–30 minutes and assess hemodynamic & oxygen stability.'
+          : 'Continue automated continuous telemetry monitoring.',
+      trendSummary: `Trajectory indicates ${p.healthTrend.toLowerCase()} physiological status.`,
+      isSimulated: true,
+    },
+  });
+
+  // Alerts for RED, ORANGE, Fall, or Offline Device
+  if (p.riskCategory === 'RED' || p.riskCategory === 'ORANGE' || p.offlineDevice) {
+    const alertType = p.offlineDevice
+      ? 'SENSOR_DISCONNECTED'
+      : p.fallDetected
+      ? 'FALL_DETECTED'
+      : p.simProfile === 'ACCIDENT_TRAUMA'
+      ? 'MULTIPLE_ABNORMALITIES'
+      : p.riskCategory === 'RED'
+      ? 'MULTIPLE_ABNORMALITIES'
+      : p.curSpo2 < 92
+      ? 'LOW_SPO2'
+      : 'ABNORMAL_BP';
+
+    await prisma.alert.create({
+      data: {
+        patientId: patient.id,
+        assignedDoctorId: assignedDoc.id,
+        alertType,
+        severity: p.riskCategory === 'RED' ? 'CRITICAL' : 'HIGH',
+        status: i % 4 === 0 ? 'ACKNOWLEDGED' : 'ACTIVE',
+        title: p.offlineDevice
+          ? `Sensor Disconnected — ${p.fullName}`
+          : p.simProfile === 'ACCIDENT_TRAUMA'
+          ? `Accident Trauma Monitoring Alert — ${p.fullName}`
+          : p.fallDetected
+          ? `Fall Detected (MPU6050) — ${p.fullName}`
+          : p.riskCategory === 'RED'
+          ? `Critical Multi-Parameter Alert — ${p.fullName}`
+          : `High-Risk Vital Deviation — ${p.fullName}`,
+        explanation: p.offlineDevice
+          ? `ESP32 gateway ${deviceCode} stopped transmitting telemetry 45 minutes ago. Inspect battery and Wi-Fi link.`
+          : p.simProfile === 'ACCIDENT_TRAUMA'
+          ? `Post-accident ICU telemetry showing varying SpO2 (${p.curSpo2}%), labile BP (${p.curSys}/${p.curDia} mmHg), and low body temperature (${p.curTemp}°C).`
+          : p.fallDetected
+          ? `Simulated accelerometer registered abrupt vertical acceleration impact followed by horizontal posture.`
+          : `Current HR ${p.curHr} bpm, SpO2 ${p.curSpo2}%, Temp ${p.curTemp}°C, BP ${p.curSys}/${p.curDia} mmHg breached thresholds.`,
+        triggerValue: p.offlineDevice ? 'OFFLINE' : p.fallDetected ? 'Impact > 2.8g' : `SpO2 ${p.curSpo2}% / BP ${p.curSys}/${p.curDia} / ${p.curTemp}°C`,
+        thresholdValue: p.offlineDevice ? 'Heartbeat < 15s' : 'SpO2 >= 92% / Temp 36.1–37.5°C',
+        riskScore: p.riskScore,
+        acknowledgedBy: i % 4 === 0 ? assignedDoc.fullName : null,
+        acknowledgedAt: i % 4 === 0 ? new Date(now - 18 * 60 * 1000) : null,
+        createdAt: new Date(now - (12 + i * 7) * 60 * 1000),
+        isSimulated: true,
+      },
+    });
+  }
+
+  // Doctor Notes
+  await prisma.doctorNote.create({
+    data: {
+      patientId: patient.id,
+      authorId: assignedDoc.id,
+      category: p.riskCategory === 'RED' || p.simProfile === 'ACCIDENT_TRAUMA' ? 'EMERGENCY' : 'CLINICAL',
+      title:
+        p.simProfile === 'ACCIDENT_TRAUMA'
+          ? 'Post-Accident ICU Trauma Telemetry Assessment'
+          : p.riskCategory === 'RED'
+          ? 'Acute Telemetry Escalation Review'
+          : 'Daily Rounds & Telemetry Assessment',
+      content:
+        p.simProfile === 'ACCIDENT_TRAUMA'
+          ? `Patient Om Karpekar admitted after road traffic accident. Active warming blanket applied for low temperature (35–36 °C). Closely monitoring fluctuating SpO2 and BP (100–140 / 75–110 mmHg).`
+          : `Reviewed 24-hour synthetic ESP32 vital sign trends for ${p.fullName} (${p.department}). Current status: ${p.status}. Plan: continue ${p.meds[0] || 'supportive care'} and monitor SpO2 & heart rate trends closely.`,
+      createdAt: new Date(now - (2 + (i % 10)) * 60 * 60 * 1000),
+    },
+  });
+
+  // Prescriptions with INR cost
+  if (p.meds.length > 0) {
+    await prisma.prescription.create({
+      data: {
+        patientId: patient.id,
+        doctorId: assignedDoc.id,
+        medicationName: p.meds[0].split(' ')[0],
+        dosage: p.meds[0].split(' ').slice(1).join(' ') || 'Standard Dose',
+        frequency: 'Twice Daily (BD)',
+        route: p.department.includes('ICU') ? 'Intravenous' : 'Oral',
+        duration: '7 Days',
+        instructions: 'Monitor vitals closely during administration.',
+        status: p.status === 'DISCHARGED' ? 'COMPLETED' : 'ACTIVE',
+        costInr: 320 + i * 45,
+        prescribedAt: new Date(now - 24 * 60 * 60 * 1000),
+      },
+    });
+  }
+
+  // Consultations with INR fee
+  await prisma.consultation.create({
+    data: {
+      patientId: patient.id,
+      doctorId: assignedDoc.id,
+      consultationType: p.simProfile === 'ACCIDENT_TRAUMA' ? 'EMERGENCY_REVIEW' : i % 2 === 0 ? 'TELEHEALTH' : 'IN_PERSON',
+      chiefComplaint: p.conditions[0] || 'Routine Monitoring',
+      diagnosis: p.conditions.join(', '),
+      summary: `Evaluated synthetic sensor data and patient history. Baseline vitals documented for personalized AI thresholds.`,
+      recommendations: 'Continue remote PRANAYU sensor monitoring and adhere to prescribed medication schedule.',
+      feeInr: p.department.includes('ICU') ? 1500 : 800,
+      durationMins: 25,
+      consultationDate: new Date(now - 36 * 60 * 60 * 1000),
+    },
+  });
+
+  // Device Event
+  if (patient.device) {
+    await prisma.deviceEvent.create({
+      data: {
+        deviceId: patient.device.id,
+        patientId: patient.id,
+        eventType: p.offlineDevice ? 'DISCONNECTED' : 'CONNECTED',
+        details: p.offlineDevice
+          ? `ESP32 gateway ${deviceCode} entered simulated offline state for alert testing.`
+          : `ESP32 gateway ${deviceCode} calibrated and streaming MAX30102/MAX30205/AD8232/MPU6050 channels.`,
+        createdAt: new Date(now - 60 * 60 * 1000),
+      },
+    });
+  }
+
+  // Pre-seed reports for top patients & accident trauma case
+  if (i < 5 || p.simProfile === 'ACCIDENT_TRAUMA') {
+    await prisma.medicalReport.create({
+      data: {
+        patientId: patient.id,
+        generatedBy: assignedDoc.fullName,
+        reportType: i === 0 ? 'WEEKLY_TRENDS' : i === 1 || p.simProfile === 'ACCIDENT_TRAUMA' ? 'EMERGENCY_INCIDENT' : 'PATIENT_HEALTH_SUMMARY',
+        title: `${i === 1 || p.simProfile === 'ACCIDENT_TRAUMA' ? 'Emergency Trauma Report' : '7-Day Health Summary'} — ${p.fullName}`,
+        periodStart: new Date(now - 7 * 24 * 60 * 60 * 1000),
+        periodEnd: new Date(now),
+        summaryJson: JSON.stringify({
+          riskCategory: p.riskCategory,
+          riskScore: p.riskScore,
+          healthScore: p.healthScore,
+        }),
+        isSimulated: true,
+      },
+    });
+  }
+
+  return patient;
+}
 
 async function seed() {
   console.log('[PRANAYU Seed] Checking existing database...');
   const existingUsers = await prisma.user.count();
   if (existingUsers > 0 && process.env.FORCE_RESEED !== 'true') {
-    console.log(`[PRANAYU Seed] Database already seeded (${existingUsers} users). Skipping to preserve data.`);
+    // Check if any newly added seed patients are missing and add them without disturbing existing data
+    const doctors = await prisma.user.findMany({ where: { role: 'DOCTOR' }, orderBy: { doctorCode: 'asc' } });
+    const now = Date.now();
+    let added = 0;
+    for (let i = 0; i < PATIENTS.length; i++) {
+      const p = PATIENTS[i];
+      const exists = await prisma.patient.findUnique({ where: { patientCode: p.code } });
+      if (!exists && doctors.length > 0) {
+        await seedSinglePatient(p, i, doctors, now);
+        added++;
+        console.log(`[PRANAYU Seed] Added missing synthetic patient: ${p.fullName} (${p.code})`);
+      }
+    }
+    if (added === 0) {
+      console.log(`[PRANAYU Seed] Database already up-to-date (${existingUsers} users).`);
+    }
     return;
   }
 
@@ -445,311 +826,13 @@ async function seed() {
     ],
   });
 
-  // 4. Create 22 Patients + IoT Devices + 7 Days Historical Readings + Notes + Rx + Consults + Alerts + AI Analyses
+  // 4. Create Synthetic Patients + IoT Devices + 7 Days Historical Readings + Notes + Rx + Consults + Alerts + AI Analyses
   const now = Date.now();
   let firstPatientId = '';
 
   for (let i = 0; i < PATIENTS.length; i++) {
-    const p = PATIENTS[i];
-    const assignedDoc = doctors[p.doctorIdx % doctors.length];
-    const deviceCode = `ESP32-PRN-${String(i + 1).padStart(3, '0')}`;
-    const admissionDate = new Date(now - p.daysAdmitted * 24 * 60 * 60 * 1000);
-
-    const patient = await prisma.patient.create({
-      data: {
-        patientCode: p.code,
-        fullName: p.fullName,
-        age: p.age,
-        gender: p.gender,
-        dateOfBirth: p.dob,
-        bloodGroup: p.bloodGroup,
-        phone: p.phone,
-        email: p.email,
-        address: p.address,
-        emergencyContactName: p.ecName,
-        emergencyContactRelation: p.ecRelation,
-        emergencyContactPhone: p.ecPhone,
-        medicalHistory: p.medHistory,
-        existingConditions: JSON.stringify(p.conditions),
-        allergies: JSON.stringify(p.allergies),
-        currentMedications: JSON.stringify(p.meds),
-        previousSurgeries: JSON.stringify(p.surgeries),
-        familyMedicalHistory: p.familyHistory,
-        knownRiskFactors: JSON.stringify(p.riskFactors),
-        department: p.department,
-        wardBed: p.wardBed,
-        admissionDate,
-        status: p.status,
-        riskCategory: p.riskCategory,
-        riskScore: p.riskScore,
-        healthScore: p.healthScore,
-        healthTrend: p.healthTrend,
-        baselineHr: p.baseHr,
-        baselineSpo2: p.baseSpo2,
-        baselineTemp: p.baseTemp,
-        baselineSysBp: p.baseSys,
-        baselineDiaBp: p.baseDia,
-        baselineRespRate: p.baseResp,
-        currentHr: p.curHr,
-        currentSpo2: p.curSpo2,
-        currentTemp: p.curTemp,
-        currentSysBp: p.curSys,
-        currentDiaBp: p.curDia,
-        currentRespRate: p.curResp,
-        ecgStatus: p.ecgStatus,
-        movementActivity: p.movement,
-        fallDetected: Boolean(p.fallDetected),
-        lastSensorUpdate: p.offlineDevice ? new Date(now - 45 * 60 * 1000) : new Date(now - 5000),
-        deviceConnectivity: p.offlineDevice ? 'OFFLINE' : 'ONLINE',
-        simulationProfile: p.simProfile,
-        assignedDoctorId: assignedDoc.id,
-        isSynthetic: true,
-        device: {
-          create: {
-            deviceCode,
-            firmwareVersion: 'ESP32-PRN-v2.4.1',
-            status: p.offlineDevice ? 'OFFLINE' : 'ONLINE',
-            isMonitoringActive: p.status !== 'DISCHARGED',
-            signalStrength: p.offlineDevice ? -99 : -44 - (i % 24),
-            batteryLevel: p.offlineDevice ? 14 : 62 + ((i * 7) % 36),
-            networkType: i % 3 === 0 ? 'MQTT-Bridge' : 'WiFi-Hospital-5G',
-            transmissionStatus: p.offlineDevice ? 'OFFLINE' : p.status === 'DISCHARGED' ? 'PAUSED' : 'STREAMING',
-            sensorsJson: JSON.stringify({
-              MAX30102: { label: 'Heart Rate & SpO2', status: p.offlineDevice ? 'OFFLINE' : 'ACTIVE' },
-              MAX30205: { label: 'Body Temperature', status: p.offlineDevice ? 'OFFLINE' : 'ACTIVE' },
-              AD8232: { label: 'Single-Lead ECG', status: p.offlineDevice ? 'OFFLINE' : 'ACTIVE' },
-              MPU6050: { label: 'Motion & Fall Detection', status: p.offlineDevice ? 'OFFLINE' : 'ACTIVE' },
-              RESP_MODULE: { label: 'Respiratory Rate', status: p.offlineDevice ? 'OFFLINE' : 'ACTIVE' },
-              NIBP_CUFF: { label: 'Blood Pressure', status: p.offlineDevice ? 'OFFLINE' : 'ACTIVE' },
-            }),
-            lastHeartbeat: p.offlineDevice ? new Date(now - 45 * 60 * 1000) : new Date(now - 4000),
-          },
-        },
-      },
-      include: { device: true },
-    });
-
+    const patient = await seedSinglePatient(PATIENTS[i], i, doctors, now);
     if (i === 0) firstPatientId = patient.id;
-
-    // Generate 7 days of historical readings (42 readings = every 4 hours for 7 days)
-    const readingsBatch = [];
-    for (let h = 42; h >= 0; h--) {
-      const progress = (42 - h) / 42; // 0 (7 days ago) -> 1 (now)
-      const ts = new Date(now - h * 4 * 60 * 60 * 1000);
-      const jitter = (scale: number) => (Math.random() - 0.5) * scale;
-      const hr = Number((p.baseHr + (p.curHr - p.baseHr) * progress + jitter(7)).toFixed(1));
-      const spo2 = Number(Math.min(100, Math.max(82, p.baseSpo2 + (p.curSpo2 - p.baseSpo2) * progress + jitter(1.4))).toFixed(1));
-      const temp = Number((p.baseTemp + (p.curTemp - p.baseTemp) * progress + jitter(0.35)).toFixed(1));
-      const sysBp = Math.round(p.baseSys + (p.curSys - p.baseSys) * progress + jitter(8));
-      const diaBp = Math.round(p.baseDia + (p.curDia - p.baseDia) * progress + jitter(5));
-      const resp = Math.round(p.baseResp + (p.curResp - p.baseResp) * progress + jitter(2));
-
-      readingsBatch.push({
-        patientId: patient.id,
-        deviceCode,
-        heartRate: hr,
-        spo2,
-        temperature: temp,
-        systolicBp: sysBp,
-        diastolicBp: diaBp,
-        respiratoryRate: resp,
-        ecgStatus: h === 0 ? p.ecgStatus : 'Normal Sinus Rhythm',
-        ecgWaveform: h <= 2 ? JSON.stringify(generateEcgWaveform(hr, p.ecgStatus)) : '[]',
-        movementActivity: h === 0 ? p.movement : 'RESTING',
-        fallDetected: h === 0 ? Boolean(p.fallDetected) : false,
-        isSimulated: true,
-        recordedAt: ts,
-      });
-    }
-    await prisma.vitalReading.createMany({ data: readingsBatch });
-
-    // Initial AI Analysis
-    await prisma.aIAnalysis.create({
-      data: {
-        patientId: patient.id,
-        analyzedAt: new Date(now - 5 * 60 * 1000),
-        detectedAbnormalities: JSON.stringify(
-          p.riskCategory === 'GREEN'
-            ? []
-            : [
-                {
-                  parameter: p.fallDetected ? 'MPU6050 Fall Detection' : p.curSpo2 < 92 ? 'SpO2 Oxygen Saturation' : p.curHr > 105 ? 'Heart Rate' : 'Blood Pressure',
-                  alertType: p.fallDetected ? 'FALL_DETECTED' : p.curSpo2 < 92 ? 'LOW_SPO2' : p.curHr > 105 ? 'CRITICAL_HEART_RATE' : 'ABNORMAL_BP',
-                  severity: p.riskCategory === 'RED' ? 'CRITICAL' : p.riskCategory === 'ORANGE' ? 'HIGH' : 'MEDIUM',
-                  currentValue: p.fallDetected ? 'Fall Impact Detected' : p.curSpo2 < 92 ? `${p.curSpo2}%` : p.curHr > 105 ? `${p.curHr} bpm` : `${p.curSys}/${p.curDia} mmHg`,
-                  thresholdValue: p.curSpo2 < 92 ? '>= 92%' : p.curHr > 105 ? '60–100 bpm' : '<= 130/85 mmHg',
-                  baselineValue: `HR ${p.baseHr}, SpO2 ${p.baseSpo2}%`,
-                  deviationNote: 'Detected by PRANAYU rule-based baseline comparator',
-                  points: p.riskScore,
-                },
-              ]
-        ),
-        primaryAbnormality:
-          p.riskCategory === 'GREEN'
-            ? 'None — Vitals Within Reference Range'
-            : p.fallDetected
-            ? 'MPU6050 Fall Event + Orthostatic Drop'
-            : p.riskCategory === 'RED'
-            ? `Multiple Abnormalities (HR ${p.curHr} bpm, SpO2 ${p.curSpo2}%)`
-            : `Elevated Telemetry Variance (Score ${p.riskScore})`,
-        currentMeasurements: JSON.stringify({
-          heartRate: p.curHr,
-          spo2: p.curSpo2,
-          temperature: p.curTemp,
-          systolicBp: p.curSys,
-          diastolicBp: p.curDia,
-          respiratoryRate: p.curResp,
-          fallDetected: Boolean(p.fallDetected),
-        }),
-        referenceThresholds: JSON.stringify(DEFAULT_THRESHOLDS),
-        historicalBaseline: JSON.stringify({
-          heartRate: p.baseHr,
-          spo2: p.baseSpo2,
-          temperature: p.baseTemp,
-          systolicBp: p.baseSys,
-          diastolicBp: p.baseDia,
-          respiratoryRate: p.baseResp,
-        }),
-        riskCategory: p.riskCategory,
-        riskScore: p.riskScore,
-        explanation:
-          p.riskCategory === 'GREEN'
-            ? `Synthetic parameters align closely with personalized baseline (HR ${p.curHr} bpm, SpO2 ${p.curSpo2}%, Temp ${p.curTemp}°C).`
-            : `Rule-based engine flagged deviations from clinical thresholds and personalized baseline: HR ${p.curHr} vs ${p.baseHr} bpm, SpO2 ${p.curSpo2}% vs ${p.baseSpo2}%, BP ${p.curSys}/${p.curDia} mmHg.`,
-        recommendedAction:
-          p.riskCategory === 'RED'
-            ? 'Immediate clinician bedside/telehealth review recommended. Verify sensor placement (Simulated advisory).'
-            : p.riskCategory === 'ORANGE'
-            ? 'Schedule doctor review within 15–30 minutes and assess medication response.'
-            : 'Continue automated continuous telemetry monitoring.',
-        trendSummary: `7-day trajectory indicates ${p.healthTrend.toLowerCase()} physiological status.`,
-        isSimulated: true,
-      },
-    });
-
-    // Alerts for RED, ORANGE, Fall, or Offline Device
-    if (p.riskCategory === 'RED' || p.riskCategory === 'ORANGE' || p.offlineDevice) {
-      const alertType = p.offlineDevice
-        ? 'SENSOR_DISCONNECTED'
-        : p.fallDetected
-        ? 'FALL_DETECTED'
-        : p.riskCategory === 'RED'
-        ? 'MULTIPLE_ABNORMALITIES'
-        : p.curSpo2 < 92
-        ? 'LOW_SPO2'
-        : 'ABNORMAL_BP';
-
-      await prisma.alert.create({
-        data: {
-          patientId: patient.id,
-          assignedDoctorId: assignedDoc.id,
-          alertType,
-          severity: p.riskCategory === 'RED' ? 'CRITICAL' : 'HIGH',
-          status: i % 4 === 0 ? 'ACKNOWLEDGED' : 'ACTIVE',
-          title: p.offlineDevice
-            ? `Sensor Disconnected — ${p.fullName}`
-            : p.fallDetected
-            ? `Fall Detected (MPU6050) — ${p.fullName}`
-            : p.riskCategory === 'RED'
-            ? `Critical Multi-Parameter Alert — ${p.fullName}`
-            : `High-Risk Vital Deviation — ${p.fullName}`,
-          explanation: p.offlineDevice
-            ? `ESP32 gateway ${deviceCode} stopped transmitting telemetry 45 minutes ago. Inspect battery and Wi-Fi link.`
-            : p.fallDetected
-            ? `Simulated accelerometer registered abrupt vertical acceleration impact followed by horizontal posture.`
-            : `Current HR ${p.curHr} bpm, SpO2 ${p.curSpo2}%, Temp ${p.curTemp}°C, BP ${p.curSys}/${p.curDia} mmHg breached thresholds.`,
-          triggerValue: p.offlineDevice ? 'OFFLINE' : p.fallDetected ? 'Impact > 2.8g' : `HR ${p.curHr} / SpO2 ${p.curSpo2}%`,
-          thresholdValue: p.offlineDevice ? 'Heartbeat < 15s' : 'HR 60–100 / SpO2 >= 92%',
-          riskScore: p.riskScore,
-          acknowledgedBy: i % 4 === 0 ? assignedDoc.fullName : null,
-          acknowledgedAt: i % 4 === 0 ? new Date(now - 18 * 60 * 1000) : null,
-          createdAt: new Date(now - (12 + i * 7) * 60 * 1000),
-          isSimulated: true,
-        },
-      });
-    }
-
-    // Doctor Notes
-    await prisma.doctorNote.create({
-      data: {
-        patientId: patient.id,
-        authorId: assignedDoc.id,
-        category: p.riskCategory === 'RED' ? 'EMERGENCY' : 'CLINICAL',
-        title: p.riskCategory === 'RED' ? 'Acute Telemetry Escalation Review' : 'Daily Rounds & Telemetry Assessment',
-        content: `Reviewed 24-hour synthetic ESP32 vital sign trends for ${p.fullName} (${p.department}). Current status: ${p.status}. Plan: continue ${p.meds[0] || 'supportive care'} and monitor SpO2 & heart rate trends closely.`,
-        createdAt: new Date(now - (2 + (i % 10)) * 60 * 60 * 1000),
-      },
-    });
-
-    // Prescriptions with INR cost
-    if (p.meds.length > 0) {
-      await prisma.prescription.create({
-        data: {
-          patientId: patient.id,
-          doctorId: assignedDoc.id,
-          medicationName: p.meds[0].split(' ')[0],
-          dosage: p.meds[0].split(' ').slice(1).join(' ') || 'Standard Dose',
-          frequency: 'Twice Daily (BD)',
-          route: p.department.includes('ICU') ? 'Intravenous' : 'Oral',
-          duration: '7 Days',
-          instructions: 'Take after meals unless specified otherwise. Monitor vitals regularly.',
-          status: p.status === 'DISCHARGED' ? 'COMPLETED' : 'ACTIVE',
-          costInr: 320 + i * 45,
-          prescribedAt: new Date(now - 24 * 60 * 60 * 1000),
-        },
-      });
-    }
-
-    // Consultations with INR fee
-    await prisma.consultation.create({
-      data: {
-        patientId: patient.id,
-        doctorId: assignedDoc.id,
-        consultationType: i % 2 === 0 ? 'TELEHEALTH' : 'IN_PERSON',
-        chiefComplaint: p.conditions[0] || 'Routine Monitoring',
-        diagnosis: p.conditions.join(', '),
-        summary: `Evaluated synthetic sensor data and patient history. Baseline vitals documented for personalized AI thresholds.`,
-        recommendations: 'Continue remote PRANAYU sensor monitoring and adhere to prescribed medication schedule.',
-        feeInr: p.department.includes('ICU') ? 1500 : 800,
-        durationMins: 25,
-        consultationDate: new Date(now - 36 * 60 * 60 * 1000),
-      },
-    });
-
-    // Device Event
-    if (patient.device) {
-      await prisma.deviceEvent.create({
-        data: {
-          deviceId: patient.device.id,
-          patientId: patient.id,
-          eventType: p.offlineDevice ? 'DISCONNECTED' : 'CONNECTED',
-          details: p.offlineDevice
-            ? `ESP32 gateway ${deviceCode} entered simulated offline state for alert testing.`
-            : `ESP32 gateway ${deviceCode} calibrated and streaming MAX30102/MAX30205/AD8232/MPU6050 channels.`,
-          createdAt: new Date(now - 60 * 60 * 1000),
-        },
-      });
-    }
-
-    // Pre-seed a few reports for top patients
-    if (i < 5) {
-      await prisma.medicalReport.create({
-        data: {
-          patientId: patient.id,
-          generatedBy: assignedDoc.fullName,
-          reportType: i === 0 ? 'WEEKLY_TRENDS' : i === 1 ? 'EMERGENCY_INCIDENT' : 'PATIENT_HEALTH_SUMMARY',
-          title: `${i === 1 ? 'Emergency Incident Report' : '7-Day Health Summary'} — ${p.fullName}`,
-          periodStart: new Date(now - 7 * 24 * 60 * 60 * 1000),
-          periodEnd: new Date(now),
-          summaryJson: JSON.stringify({
-            riskCategory: p.riskCategory,
-            riskScore: p.riskScore,
-            healthScore: p.healthScore,
-          }),
-          isSimulated: true,
-        },
-      });
-    }
   }
 
   // Create Patient Portal Demo User linked to Aarav Sharma (PRN-2026-0001)

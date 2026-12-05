@@ -190,6 +190,19 @@ class IoTSensorSimulator {
       movementActivity = Math.random() > 0.6 ? 'WALKING' : 'RESTING';
     } else if (patient.simulationProfile === 'FALL_PRONE') {
       movementActivity = Math.random() > 0.7 ? 'WALKING' : 'RESTING';
+    } else if (patient.simulationProfile === 'ACCIDENT_TRAUMA') {
+      // Dynamic accident trauma profile: varying SpO2 (88-96%), BP (100-140 / 75-110), Temp (35.0-36.0 °C)
+      const phase = this.tickCount * 0.55;
+      const wave = Math.sin(phase);
+      const wave2 = Math.cos(phase * 0.7);
+      targetHr = 106 + wave * 12;
+      targetSpo2 = 92.2 + wave * 3.8; // varies ~88.4% to 96.0%
+      targetTemp = 35.5 + wave2 * 0.42; // varies 35.0 to 36.0 °C
+      targetSys = Math.round(120 + wave * 18); // varies 100 to 140 mmHg
+      targetDia = Math.round(92 + wave * 16); // varies 75 to 110 mmHg
+      targetResp = Math.round(22 + wave * 3);
+      movementActivity = 'IMMOBILE';
+      ecgStatus = targetHr > 112 ? 'Sinus Tachycardia (Simulated)' : 'Mild Sinus Tachycardia';
     }
 
     // Apply manual override scenario if active
@@ -248,11 +261,19 @@ class IoTSensorSimulator {
 
     // If override is active, snap closer to target immediately for demo responsiveness
     const heartRate = override && ['TACHYCARDIA', 'MULTI_CRITICAL'].includes(override.scenario) ? Math.max(nextHr, 134) : nextHr;
-    const spo2 = override && ['HYPOXIA', 'MULTI_CRITICAL'].includes(override.scenario) ? Math.min(nextSpo2, 87.5) : nextSpo2;
-    const temperature = override && ['HIGH_FEVER', 'MULTI_CRITICAL'].includes(override.scenario) ? Math.max(nextTemp, 39.4) : nextTemp;
-    const systolicBp = override && ['HYPERTENSION', 'MULTI_CRITICAL'].includes(override.scenario) ? Math.max(nextSys, 175) : nextSys;
-    const diastolicBp = override && ['HYPERTENSION', 'MULTI_CRITICAL'].includes(override.scenario) ? Math.max(nextDia, 107) : nextDia;
+    let spo2 = override && ['HYPOXIA', 'MULTI_CRITICAL'].includes(override.scenario) ? Math.min(nextSpo2, 87.5) : nextSpo2;
+    let temperature = override && ['HIGH_FEVER', 'MULTI_CRITICAL'].includes(override.scenario) ? Math.max(nextTemp, 39.4) : nextTemp;
+    let systolicBp = override && ['HYPERTENSION', 'MULTI_CRITICAL'].includes(override.scenario) ? Math.max(nextSys, 175) : nextSys;
+    let diastolicBp = override && ['HYPERTENSION', 'MULTI_CRITICAL'].includes(override.scenario) ? Math.max(nextDia, 107) : nextDia;
     const respiratoryRate = override && ['MULTI_CRITICAL'].includes(override.scenario) ? Math.max(nextResp, 29) : nextResp;
+
+    // Enforce exact requested trauma ranges for ACCIDENT_TRAUMA when not overridden
+    if (patient.simulationProfile === 'ACCIDENT_TRAUMA' && !override) {
+      spo2 = Number(clamp(targetSpo2 + (Math.random() - 0.5) * 1.4, 88.0, 96.5).toFixed(1));
+      temperature = Number(clamp(targetTemp + (Math.random() - 0.5) * 0.16, 35.0, 36.0).toFixed(1));
+      systolicBp = Math.round(clamp(targetSys + (Math.random() - 0.5) * 6, 100, 140));
+      diastolicBp = Math.round(clamp(targetDia + (Math.random() - 0.5) * 5, 75, Math.min(110, systolicBp - 12)));
+    }
 
     if (heartRate >= 120 && ecgStatus === 'Normal Sinus Rhythm') {
       ecgStatus = 'Sinus Tachycardia (Simulated)';
